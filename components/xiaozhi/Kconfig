@@ -1,0 +1,44 @@
+menu "Xiaozhi voice assistant (小芽)"
+
+    config XIAOZHI_APP_TRANSPORT_WEBSOCKET
+        bool "Use WebSocket transport"
+        default y
+        help
+            小芽语音会话的传输方式。M0-M1 只保留 WebSocket（对端为电脑端语音模块，
+            不直连官方 xiaozhi.me 云）。MQTT/UDP 不引入，避免多余依赖。
+
+    config XIAOZHI_APP_UI_LANGUAGE_ENGLISH
+        bool "Use English UI strings from upstream"
+        default n
+        help
+            保留上游 UI 语言开关。GrowBuddy 终端界面为中文，本项只影响从上游 vendored
+            过来的字符串常量，默认关闭以保持中文字库。
+
+    config XIAOZHI_INFO_TIMEOUT_MS
+        int "State hint auto-clear timeout (ms)"
+        range 1000 60000
+        default 8000
+        help
+            状态提示（正在连接/聆听中）在屏幕上的停留时间。
+
+    config XIAOZHI_SYNC_SYSTEM_TIME_FROM_SERVER
+        bool "Sync system time from voice server"
+        default n
+        help
+            上游会用服务端下发的时间校准系统时间。GrowBuddy 由 wifi_manager 的 SNTP
+            统一校时（UTC，UI 再转北京时间），本项必须保持关闭，否则时区会被叠加两次。
+
+    config XIAOZHI_PTT_ENABLE
+        bool "Enable push-to-talk capture"
+        default y
+        help
+            按住触摸/按键采集上行音频。M1 阶段先做 PTT 对讲，唤醒词在 M4 再接入。
+
+    config XIAOZHI_LOOPBACK_SELFTEST
+        bool "Enable mic loopback self-test at boot (bench only)"
+        default n
+        help
+            仅台架调试：进入小芽 App 时长按「自测」按钮做采集→本地回放，用于验证
+            ES7210/ES8311 枚举、增益与 TDM 通道对齐。量产固件必须关闭。
+
+endmenu

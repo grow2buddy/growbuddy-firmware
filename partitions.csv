@@ -1,0 +1,9 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Note: if you change the phy_init or app partition offset, make sure to change the offset in Kconfig.projbuild
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, ,        8M,
+storage,  data, spiffs,  ,        6M,
+# 尾部留给 esp-sr 模型：srmodels.bin（你好小智 777K + Hi ESP 284K）约 1.06 MB，
+# 未来换「小芽」定制词后单模型可到 1.5 MB 级别，这里给到 1.9375 MB 留余量。
+model,    data, spiffs,  ,        0x1F0000,

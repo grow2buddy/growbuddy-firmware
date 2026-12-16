@@ -1,0 +1,8 @@
+## IDF Component Manager Manifest File
+dependencies:
+  ## Required IDF version
+  idf:
+    version: '>=5.4'
+  lvgl/lvgl: '9.5.0'
+  ## M4：离线唤醒 + AEC + VAD。模型打进 model 分区，换唤醒词只换模型不改代码。
+  espressif/esp-sr: '^2.6.2'

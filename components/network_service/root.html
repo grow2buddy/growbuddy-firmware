@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RLCD Wi-Fi 设置 · Setup</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;color:#171717;background:#f5f5f5;margin:0;padding:36px 20px}main{max-width:420px;margin:auto;background:white;border:1px solid #ddd;border-radius:18px;padding:28px}h1{font-size:26px;margin:0 0 10px}p{line-height:1.6}label{display:block;margin:22px 0 7px;font-weight:600}input,button{width:100%;font:inherit;border:1px solid #aaa;border-radius:8px;padding:13px}button{margin-top:26px;color:white;background:#111;border-color:#111;cursor:pointer}button:disabled{opacity:.5}#lang{width:auto;margin:0;padding:6px 12px;font-size:13px;background:#fff;color:#111;border-color:#aaa}#head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}#result{min-height:48px;margin-bottom:0;font-size:14px}.note{font-size:14px;color:#555}
+</style>
+<main>
+<div id="head"><h1 id="title">连接 Wi-Fi</h1><button id="lang" type="button">English</button></div>
+<p class="note" id="note">把 RLCD 设备接入 2.4 GHz 的 Wi-Fi。连上之后网络配置会被保存，下次开机自动重连。</p>
+<form id="form">
+<label for="ssid" id="lblSsid">网络名称（SSID）</label><input id="ssid" name="ssid" autocomplete="off" required placeholder="例如：Lys1314">
+<label for="password" id="lblPass">密码</label><input id="password" name="password" type="password" autocomplete="off" placeholder="开放网络可留空">
+<button id="submit">连接并保存</button></form><p id="result" role="status" aria-live="polite"></p></main>
+<script>
+const I18N={
+ zh:{title:'连接 Wi-Fi',toggle:'English',note:'把 RLCD 设备接入 2.4 GHz 的 Wi-Fi。连上之后网络配置会被保存，下次开机自动重连。',ssid:'网络名称（SSID）',ssidPh:'例如：Lys1314',pass:'密码',passPh:'开放网络可留空',submit:'连接并保存',
+  errSsid:'网络名称需为 1–32 字节。',errPass:'密码需为 8–63 字节或 64 位十六进制；开放网络请留空。',submitting:'正在提交…',busy:'设备忙，请稍后再试。',submitFail:'提交失败，请检查网络名称和密码后重试。',connecting:'正在连接 Wi-Fi，请稍候…',ok:'已连接并保存，可以关闭此页面。设备热点稍后会关闭。',okNoSave:'已连上，但配置没能保存。设备重启后可能需要重新配网。',fail:'连接失败。请确认密码正确，并且该网络是 2.4 GHz。',noConfirm:'没有收到确认。看看设备屏幕，若仍未联网请重试。',timeout:'请求超时。请确认手机仍连着 RLCD 配网热点后重试。',unreach:'连不上设备。请确认手机仍连着 RLCD 配网热点后重试。'},
+ en:{title:'Connect to Wi-Fi',toggle:'中文',note:'Connect your RLCD device to a 2.4 GHz Wi-Fi network. Once connected, the network settings are saved for automatic reconnection.',ssid:'Network name (SSID)',ssidPh:'e.g. Lys1314',pass:'Password',passPh:'Leave blank for an open network',submit:'Connect and Save',
+  errSsid:'Network name must be 1-32 bytes.',errPass:'Password must be 8-63 bytes or 64 hexadecimal characters. Leave it blank for an open network.',submitting:'Submitting...',busy:'The device is busy. Please wait and try again.',submitFail:'Could not submit the settings. Check the network name and password, then try again.',connecting:'Connecting to Wi-Fi. Please wait...',ok:'Connected and saved. You can close this page. The RLCD setup hotspot will turn off shortly.',okNoSave:'Connected, but the settings could not be saved. You may need to set up Wi-Fi again after restarting the device.',fail:'Connection failed. Check the password and make sure the network uses 2.4 GHz, then try again.',noConfirm:'No confirmation received. Check the device screen. If it is not connected, try again.',timeout:'The request timed out. Make sure your phone is still connected to the RLCD setup hotspot, then try again.',unreach:'Unable to reach the device. Make sure your phone is still connected to the RLCD setup hotspot, then try again.'}};
+let lang=(localStorage.getItem('rlcd_lang')||((navigator.language||'').toLowerCase().indexOf('zh')===0?'zh':'en'));
+const t=k=>I18N[lang][k];
+const nodes={title:document.getElementById('title'),note:document.getElementById('note'),lblSsid:document.getElementById('lblSsid'),lblPass:document.getElementById('lblPass'),submit:document.getElementById('submit'),lang:document.getElementById('lang')};
+function apply(){
+  document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+  nodes.title.textContent=t('title');nodes.note.textContent=t('note');
+  nodes.lblSsid.textContent=t('ssid');nodes.lblPass.textContent=t('pass');
+  document.getElementById('ssid').placeholder=t('ssidPh');
+  document.getElementById('password').placeholder=t('passPh');
+  nodes.submit.textContent=t('submit');nodes.lang.textContent=t('toggle');
+}
+nodes.lang.addEventListener('click',()=>{lang=lang==='zh'?'en':'zh';localStorage.setItem('rlcd_lang',lang);apply();});
+apply();
+const form=document.getElementById('form'),button=document.getElementById('submit'),result=document.getElementById('result');
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function timedFetch(url,options={},timeout=8000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+  try{return await fetch(url,{...options,signal:controller.signal})}finally{clearTimeout(timer)}
+}
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const ssid=document.getElementById('ssid').value,password=document.getElementById('password').value;
+  const encoder=new TextEncoder(),n=encoder.encode(ssid).length,p=encoder.encode(password).length;
+  if(!n||n>32){result.textContent=t('errSsid');return}
+  if(p!==0&&!(p>=8&&p<=63)&&!(p===64&&/^[0-9a-f]{64}$/i.test(password))){result.textContent=t('errPass');return}
+  button.disabled=true;result.textContent=t('submitting');
+  try{
+    const response=await timedFetch('/wifi_config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password})});
+    if(!response.ok){
+      result.textContent=response.status===409?t('busy'):t('submitFail');
+      return;
+    }
+    result.textContent=t('connecting');
+    for(let i=0;i<55;i++){
+      await delay(1000);
+      let state;
+      try{const reply=await timedFetch('/status',{cache:'no-store'},2500);state=await reply.json()}
+      catch(error){continue}
+      if(state.connected&&!state.connecting){
+        result.textContent=state.credentials_saved?t('ok'):t('okNoSave');
+        return;
+      }
+      if(!state.connecting){
+        const detail=(lang==='en'&&state.message)?state.message:t('fail');
+        result.textContent=detail;return;
+      }
+    }
+    result.textContent=t('noConfirm');
+  }catch(error){result.textContent=error.name==='AbortError'?t('timeout'):t('unreach')}
+  finally{button.disabled=false}
+});
+</script>
+</html>

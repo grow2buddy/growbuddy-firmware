@@ -1,0 +1,4 @@
+version: "0.1.0"
+description: GrowBuddy 终端「小芽」语音助手（上游 xiaozhi-esp32 协议/状态机适配层）
+dependencies:
+  idf: ">=6.0.0"
