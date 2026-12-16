@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bsp/esp-bsp.h"
+#include "esp_codec_dev.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -17,6 +18,19 @@ static const char *TAG = "xz_audio";
 #define CHUNK_FRAMES 480
 #define RX_WORDS (CHUNK_FRAMES * GB_XZ_TDM_CHANNELS)
 #define TX_WORDS (CHUNK_FRAMES * 2)
+/* 麦克风模拟增益（dB）。ES7210 默认 0dB 太小，静音门限会把正常音量判成没说话。 */
+#define GB_XZ_MIC_GAIN_DB 24.0f
+/* 软件增益：这块板上 ES7210 的 set_in_gain 写进去返回 OK，但采集 rms 一点没变
+ * （30 → 29），所以取 MIC1 样本时再做一次数字放大并饱和，相当于 +15.6dB。 */
+#define GB_XZ_MIC_DIGITAL_GAIN 6
+
+static inline int16_t mic_apply_gain(int16_t sample)
+{
+    const int32_t scaled = (int32_t)sample * GB_XZ_MIC_DIGITAL_GAIN;
+    if (scaled > 32767) return 32767;
+    if (scaled < -32768) return -32768;
+    return (int16_t)scaled;
+}
 
 static uint8_t s_rxHeap[RX_WORDS * sizeof(int16_t)] __attribute__((aligned(4)));
 static uint8_t s_txHeap[TX_WORDS * sizeof(int16_t)] __attribute__((aligned(4)));
@@ -52,6 +66,19 @@ esp_err_t gb_xz_audio_open(bool capture, bool playback)
         return ret;
     }
     if (!s_txLock) s_txLock = xSemaphoreCreateMutex();
+
+    /* 麦克风增益：ES7210 默认 0dB，孩子隔半米说话只有 rms≈30、peak≈270，
+     * 电脑端的静音门限（60）会直接判成"没听到声音"，根本走不到识别。
+     * 这里抬 24dB（约 ×16），静室底噪仍是个位数，说话 rms 能到 300~500。 */
+    if (capture) {
+        esp_codec_dev_handle_t mic = bsp_audio_codec_microphone_init();
+        if (mic) {
+            const esp_err_t gain_ret = esp_codec_dev_set_in_gain(mic, GB_XZ_MIC_GAIN_DB);
+            ESP_LOGI(TAG, "mic gain %.0f dB -> %s", GB_XZ_MIC_GAIN_DB, esp_err_to_name(gain_ret));
+        } else {
+            ESP_LOGW(TAG, "mic codec handle unavailable, keep default gain");
+        }
+    }
 
     s_capture = capture;
     s_playback = playback;
@@ -109,7 +136,7 @@ int gb_xz_audio_read(int16_t *dst, size_t samples, uint32_t timeout_ms)
         if (gotFrames == 0) break;
         const int16_t *in = (const int16_t *)s_rxHeap;
         for (size_t i = 0; i < gotFrames; i++) {
-            dst[filled + i] = in[i * GB_XZ_TDM_CHANNELS + GB_XZ_TDM_MIC_SLOT];
+            dst[filled + i] = mic_apply_gain(in[i * GB_XZ_TDM_CHANNELS + GB_XZ_TDM_MIC_SLOT]);
         }
         filled += gotFrames;
         s_stats.frames_read += (int)gotFrames;
@@ -136,7 +163,7 @@ int gb_xz_audio_read_2ch(int16_t *dst, size_t frames, uint32_t timeout_ms)
         if (gotFrames == 0) break;
         const int16_t *in = (const int16_t *)s_rxHeap;
         for (size_t i = 0; i < gotFrames; i++) {
-            dst[(filled + i) * 2] = in[i * GB_XZ_TDM_CHANNELS + GB_XZ_TDM_MIC_SLOT];
+            dst[(filled + i) * 2] = mic_apply_gain(in[i * GB_XZ_TDM_CHANNELS + GB_XZ_TDM_MIC_SLOT]);
             dst[(filled + i) * 2 + 1] = in[i * GB_XZ_TDM_CHANNELS + GB_XZ_TDM_REF_SLOT];
         }
         filled += gotFrames;
@@ -252,3 +279,5 @@ int gb_xz_audio_loopback(uint32_t duration_ms)
     gb_xz_audio_close();
     return (int)(played * 1000 / GB_XZ_SESSION_RATE);
 }
+
+

@@ -300,8 +300,9 @@ static void link_task(void *arg)
                     .on_error = on_error,
                     .on_audio = on_audio,
                 };
-                if (xz_proto_start(host, port, token, gb_terminal_device_code(), GB_TERMINAL_FW,
-                                   &handlers) == ESP_OK) {
+                char devId[16] = {};
+                snprintf(devId, sizeof(devId), "gb-%s", gb_terminal_device_code());
+                if (xz_proto_start(host, port, token, devId, GB_TERMINAL_FW, &handlers) == ESP_OK) {
                     started = true;
                 } else {
                     ESP_LOGW(TAG, "voice link start failed, retry in 2s");
@@ -462,3 +463,4 @@ bool XzApp::resume()
     return true;
 }
 } // namespace xz
+

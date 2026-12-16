@@ -115,18 +115,21 @@ static void send_hello(void)
 {
     if (s_sock < 0 || !wifi_manager_is_connected()) return;
     char hello[320];
+    /* 设备号统一带 gb- 前缀，和电脑端 / 云端的设备标识对齐（裸 MAC 会被当成另一台设备）。 */
+    char devId[16] = {};
+    snprintf(devId, sizeof(devId), "gb-%s", g_model.deviceCode);
     if (g_model.token[0]) {
         snprintf(hello, sizeof(hello),
                  "{\"gb\":\"hello\",\"dev\":\"%s\",\"fw\":\"%s\",\"voice\":1,\"reminder\":1,\"token\":\"%s\"}",
-                 g_model.deviceCode, GB_TERMINAL_FW, g_model.token);
+                 devId, GB_TERMINAL_FW, g_model.token);
     } else if (g_model.pairCode[0]) {
         snprintf(hello, sizeof(hello),
                  "{\"gb\":\"hello\",\"dev\":\"%s\",\"fw\":\"%s\",\"voice\":1,\"reminder\":1,\"code\":\"%s\"}",
-                 g_model.deviceCode, GB_TERMINAL_FW, g_model.pairCode);
+                 devId, GB_TERMINAL_FW, g_model.pairCode);
     } else {
         snprintf(hello, sizeof(hello),
                  "{\"gb\":\"hello\",\"dev\":\"%s\",\"fw\":\"%s\",\"voice\":1,\"reminder\":1}",
-                 g_model.deviceCode, GB_TERMINAL_FW);
+                 devId, GB_TERMINAL_FW);
     }
     struct sockaddr_in addr = {};
     addr.sin_family = AF_INET;
@@ -579,3 +582,4 @@ int gb_net_bridge_age_sec(void)
     if (at <= 0) return 9999;
     return (int)((now_ms() - at) / 1000);
 }
+

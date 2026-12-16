@@ -174,10 +174,12 @@ CONFIG_ESP_BROOKESIA_SYSTEMS_ENABLE_PHONE=y
 
 # Xiaozhi voice assistant; keep the existing 24 kHz Music output unchanged.
 CONFIG_AUDIO_ENCODER_OPUS_SUPPORT=y
-CONFIG_SR_WN_WN9_HIESP=y
-# 真机验证用的免费唤醒词「你好小智」（16bit 量化版）。这是 M4 跑通的配置，
-# 不写在这里的话，clean 之后重建会退回只有「嗨，ESP」的那套，唤醒行为就对不上。
-CONFIG_SR_WN_WN10_NIHAOXIAOZHI_INT16=y
+# 唤醒词：免费内置的「小鸭小鸭」（wn9_xiaoyaxiaoya_tts2）。
+# 选它的原因：发音几乎就是「小芽小芽」，且带 _tts2 后缀（按"机器正在说话"的场景训练，
+# 播报时喊它更容易唤醒）；模型只有 284KB，比 wn10 的「你好小智」（1602KB）省 1.3MB 分区。
+# 只留这一个词——同时选多个时 afe_config_init 会挑到别的词，唤醒行为就对不上。
+# CONFIG_SR_WN_WN9_HIESP is not set
+CONFIG_SR_WN_WN9_XIAOYAXIAOYA_TTS2=y
 # 台架回环自测（开机自动放音、自动进小芽）只能出现在构建副本里，量产默认关。
 # CONFIG_XIAOZHI_LOOPBACK_SELFTEST is not set
 CONFIG_XIAOZHI_APP_UI_LANGUAGE_ENGLISH=y
