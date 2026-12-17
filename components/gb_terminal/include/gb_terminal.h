@@ -10,7 +10,8 @@
 extern "C" {
 #endif
 
-#define GB_TERMINAL_FW "2.4.0"
+/* 2.4.1：配对/换令牌后语音链路会自己换端口重建，不用重启机器 */
+#define GB_TERMINAL_FW "2.4.1"
 
 typedef struct {
     char id[64];
@@ -55,7 +56,7 @@ void gb_terminal_start(void);
 /** 桌面 App 注册后告诉 UI 各 App 的 id；点击 Dock 时通过回调请求启动。 */
 void gb_terminal_set_launcher(void (*launch)(int which));
 
-/** which: 0=照片，1=设置，2=小芽（语音助手） */
+/** which: 1=设置，2=小芽（语音助手）；0 原本是相册，模块已从固件移除 */
 void gb_terminal_launch(int which);
 
 void gb_ui_mount(lv_obj_t *parent);
@@ -68,6 +69,22 @@ bool gb_terminal_select_child(int index);
 void gb_terminal_refresh_now(void);
 void gb_terminal_reminder_action(bool snooze);
 void gb_terminal_voice_test(void);
+
+/**
+ * 注册「让出音频会话」的回调，用于提醒播报与小芽常驻语音共用喇叭：
+ * 小芽占着 XIAOZHI 会话时 gb_voice 打不开 Music 会话，会让它先释放 I2S。
+ * 由 xiaozhi 的常驻服务在启动时注册，gb_terminal 不反向依赖 xiaozhi。
+ */
+void gb_terminal_set_audio_yield(bool (*fn)(bool yield));
+
+/**
+ * 提醒语音交给电脑端合成（P1）：小芽语音链路在线时，提醒不再自己 POST /voice
+ * 抢 Music 会话，改成请电脑端合成后走 notify 下发。由 xiaozhi 常驻服务注册。
+ */
+void gb_terminal_set_remote_speak(bool (*fn)(const char *text));
+
+/** 本地时间（RTC/SNTP 对过的）。返回 false 表示还没对时，别拿它做判断。 */
+bool gb_terminal_now(struct tm *out);
 
 void gb_terminal_copy_snapshot(gb_snapshot_t *out);
 const char *gb_terminal_device_code(void);
