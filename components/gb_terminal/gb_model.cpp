@@ -325,7 +325,9 @@ void gb_store_load_all(void)
     char port[12] = {};
     if (gb_store_get_str("port", port, sizeof(port))) {
         int value = atoi(port);
-        if (value > 0 && value < 65536) g_model.bridgePort = (uint16_t)value;
+        /* 只认固定端口：NVS 里要是躺着一个动态端口（49152~65535），
+         * 多半是早前被临时实例写坏的，丢掉它、退回默认端口，等 hello 回包再纠正 */
+        if (value >= 1024 && value < 49152) g_model.bridgePort = (uint16_t)value;
     }
     g_model.paired = g_model.token[0] != 0;
 

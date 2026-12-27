@@ -138,6 +138,16 @@ static void send_hello(void)
     sendto(s_sock, hello, strlen(hello), 0, (struct sockaddr *)&addr, sizeof(addr));
 }
 
+/**
+ * 家庭桥正常只配在 8787 / 18787 这类固定端口上；49152 起是系统动态端口，
+ * 那种端口只对回包那个进程有意义。2026-12-25 真机把一个随机端口连同令牌写进
+ * NVS，之后一直去连那个空端口，连 401 都收不到，只能人工重新配对。
+ */
+static bool bridge_port_usable(int port)
+{
+    return port >= 1024 && port < 49152;
+}
+
 static void read_replies(void)
 {
     if (s_sock < 0) return;
@@ -154,24 +164,53 @@ static void read_replies(void)
         cJSON *gb = cJSON_GetObjectItemCaseSensitive(root, "gb");
         cJSON *token = cJSON_GetObjectItemCaseSensitive(root, "token");
         cJSON *port = cJSON_GetObjectItemCaseSensitive(root, "port");
-        if (!cJSON_IsString(gb) || strcmp(gb->valuestring, "bridge") || !cJSON_IsString(token) ||
-            !token->valuestring[0]) {
+        if (!cJSON_IsString(gb) || strcmp(gb->valuestring, "bridge")) {
             cJSON_Delete(root);
             continue;
         }
+
+        /* 地址和端口先落，令牌后落：电脑端在令牌对不上时只回这两样，
+         * 以前整包丢弃，设备就永远发现不了自己记的端口是错的。 */
+        char ip[INET_ADDRSTRLEN] = {};
+        inet_ntoa_r(from.sin_addr, ip, sizeof(ip));
+        bool changed = false;
+        bool adopted = false;
+        char endpoint[56] = {};
         gb_model_lock();
-        copy_str(g_model.bridgeIp, sizeof(g_model.bridgeIp), inet_ntoa(from.sin_addr));
-        if (cJSON_IsNumber(port) && port->valueint > 0 && port->valueint < 65536) {
-            g_model.bridgePort = (uint16_t)port->valueint;
+        /* 回包每 2.5 秒来一次，令牌没变就别再刷 "paired" 日志（串口会被刷满） */
+        const bool pairedBefore = g_model.paired;
+        if (strcmp(g_model.bridgeIp, ip) != 0) {
+            copy_str(g_model.bridgeIp, sizeof(g_model.bridgeIp), ip);
+            changed = true;
         }
-        copy_str(g_model.token, sizeof(g_model.token), token->valuestring);
-        g_model.paired = true;
-        g_model.snapshot.bridgePaired = true;
-        g_model.remindersDirty = true;
-        gb_store_save_pairing();
+        if (cJSON_IsNumber(port) && bridge_port_usable(port->valueint) &&
+            (uint16_t)port->valueint != g_model.bridgePort) {
+            g_model.bridgePort = (uint16_t)port->valueint;
+            changed = true;
+        }
+        if (cJSON_IsString(token) && token->valuestring[0]) {
+            const size_t tokenLen = strlen(token->valuestring);
+            /* 令牌乱填也别写：长度对不上（16~95）就当这一项没有 */
+            if (tokenLen >= 16 && tokenLen < sizeof(g_model.token)) {
+                if (strcmp(g_model.token, token->valuestring) != 0) {
+                    copy_str(g_model.token, sizeof(g_model.token), token->valuestring);
+                    changed = true;
+                }
+                g_model.paired = true;
+                g_model.snapshot.bridgePaired = true;
+                g_model.remindersDirty = true;
+                adopted = true;
+            }
+        }
+        if (changed) gb_store_save_pairing();
+        snprintf(endpoint, sizeof(endpoint), "%s:%u", g_model.bridgeIp, g_model.bridgePort);
         gb_model_unlock();
-        s_refresh = true;
-        ESP_LOGI(TAG, "paired bridge=%s:%u", g_model.bridgeIp, g_model.bridgePort);
+        if (adopted) {
+            s_refresh = true;
+            if (changed || !pairedBefore) ESP_LOGI(TAG, "paired bridge=%s", endpoint);
+        } else if (changed) {
+            ESP_LOGI(TAG, "bridge endpoint updated %s", endpoint);
+        }
         cJSON_Delete(root);
     }
 }
