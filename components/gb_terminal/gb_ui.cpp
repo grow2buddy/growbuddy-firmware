@@ -8,6 +8,7 @@
 #include "esp_timer.h"
 #include "gb_model.h"
 #include "gb_net.h"
+#include "gb_text.h"
 #include "gb_voice.h"
 #include "lvgl.h"
 
@@ -467,7 +468,9 @@ static void show_reminder(int index, bool snoozed)
     }
     lv_label_set_text(s_overlayTime, clock);
     lv_label_set_text(s_overlayTag, snoozed ? "稍后提醒" : "提醒");
-    lv_label_set_text(s_overlayText, reminder.text);
+    /* 提醒文案是家长自己填的，可能带字库没有的字（生僻字/emoji），剔掉再画 */
+    static char overlaySafe[sizeof(reminder.text) + 8];
+    lv_label_set_text(s_overlayText, gb_text_safe(reminder.text, &gb_font_20, overlaySafe, sizeof(overlaySafe)));
     lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_overlay);
     s_overlayActive = true;
@@ -753,8 +756,13 @@ static void update_dashboard(void)
         char temp[16];
         snprintf(temp, sizeof(temp), "%dC", snap.weatherTemp);
         lv_label_set_text(s_weatherTemp, temp);
-        lv_label_set_text(s_weatherText, snap.weatherText[0] ? snap.weatherText : "天气 --");
-        lv_label_set_text(s_weatherCity, snap.weatherCity);
+        /* 城市名是家长填的、现象来自天气接口，都过一遍字库（缺字就跳过，不画方块） */
+        static char weatherSafe[sizeof(snap.weatherText) + 8];
+        lv_label_set_text(s_weatherText,
+                          gb_text_safe(snap.weatherText[0] ? snap.weatherText : "天气 --", &gb_font_16,
+                                       weatherSafe, sizeof(weatherSafe)));
+        static char citySafe[sizeof(snap.weatherCity) + 8];
+        lv_label_set_text(s_weatherCity, gb_text_safe(snap.weatherCity, &gb_font_16, citySafe, sizeof(citySafe)));
     } else {
         lv_label_set_text(s_weatherTemp, "--");
         lv_label_set_text(s_weatherText, "天气 --");
@@ -782,7 +790,10 @@ static void update_dashboard(void)
             lv_obj_set_size(s_tabs[i], w, 24);
             lv_obj_set_width(s_tabText[i], w);
             if (countChanged || strcmp(s_tabNames[i], snap.childNames[i])) {
-                lv_label_set_text(s_tabText[i], snap.childNames[i]);
+                /* 孩子名字也可能是生僻字，缺字形就跳过，别在页签上画方块 */
+                static char tabNameSafe[sizeof(s_tabNames[0]) + 8];
+                lv_label_set_text(s_tabText[i], gb_text_safe(snap.childNames[i], &gb_font_16, tabNameSafe,
+                                                             sizeof(tabNameSafe)));
                 copy_str(s_tabNames[i], sizeof(s_tabNames[i]), snap.childNames[i]);
             }
             bool active = (i == snap.childIndex);
@@ -818,8 +829,10 @@ static void update_dashboard(void)
             if (used < sizeof(s_lastSource) - 12) strcat(s_lastSource, " · 离线");
         }
     }
-    lv_label_set_text(s_quote, s_lastQuote);
-    lv_label_set_text(s_quoteSource, s_lastSource);
+    static char quoteSafe[sizeof(s_lastQuote) + 8];
+    static char sourceSafe[sizeof(s_lastSource) + 8];
+    lv_label_set_text(s_quote, gb_text_safe(s_lastQuote, &gb_font_16, quoteSafe, sizeof(quoteSafe)));
+    lv_label_set_text(s_quoteSource, gb_text_safe(s_lastSource, &gb_font_16, sourceSafe, sizeof(sourceSafe)));
 }
 
 static void ui_timer(lv_timer_t *timer)

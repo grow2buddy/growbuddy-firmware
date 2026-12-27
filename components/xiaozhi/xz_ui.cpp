@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "esp_log.h"
+#include "gb_text.h"
 #include "xz_face.h"
 
 LV_FONT_DECLARE(gb_font_16)
@@ -204,14 +205,18 @@ void xz_ui_set_state(xz_ui_state_t state)
 void xz_ui_set_detail(const char *utf8)
 {
     if (!s_detail) return;
-    lv_label_set_text(s_detail, utf8 ? utf8 : "");
+    /* 识别/报错文案可能带字库没有的字，剔掉再交给 LVGL，免得画成方块 */
+    static char safe[256];
+    lv_label_set_text(s_detail, gb_text_safe(utf8, &gb_font_16, safe, sizeof(safe)));
     lv_obj_invalidate(s_detail);
 }
 
 void xz_ui_set_text(const char *utf8)
 {
     if (!s_text) return;
-    lv_label_set_text(s_text, utf8 ? utf8 : "");
+    /* 对话正文是识别结果和模型回复，最可能出现二级字、emoji，统一过一遍字库 */
+    static char safe[512];
+    lv_label_set_text(s_text, gb_text_safe(utf8, &gb_font_16, safe, sizeof(safe)));
     lv_obj_invalidate(s_text);
 }
 

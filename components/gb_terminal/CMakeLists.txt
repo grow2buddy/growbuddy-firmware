@@ -6,6 +6,7 @@ idf_component_register(
         "gb_voice.cpp"
         "gb_voice_clips.c"
         "gb_ui.cpp"
+        "gb_text.cpp"
         "fonts/gb_font_16.c"
         "fonts/gb_font_20.c"
     INCLUDE_DIRS "include"
