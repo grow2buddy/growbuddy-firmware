@@ -136,21 +136,6 @@ static void vline(lv_obj_t *parent, int x, int y, int h)
     lv_obj_set_style_bg_color(l, lv_color_black(), 0);
 }
 
-static void icon_photo(lv_obj_t *parent, int x, int y)
-{
-    lv_obj_t *frame = box(parent, x, y, 36, 26);
-    style_border(frame, 2);
-    lv_obj_t *sun = box(frame, 5, 4, 6, 6);
-    lv_obj_set_style_radius(sun, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(sun, lv_color_black(), 0);
-    static lv_point_precise_t points[] = {{4, 21}, {13, 10}, {21, 17}, {27, 12}, {33, 21}};
-    lv_obj_t *line = lv_line_create(frame);
-    lv_line_set_points(line, points, 5);
-    lv_obj_set_style_line_color(line, lv_color_black(), 0);
-    lv_obj_set_style_line_width(line, 2, 0);
-    lv_obj_set_style_line_rounded(line, false, 0);
-}
-
 static void icon_settings(lv_obj_t *parent, int x, int y)
 {
     for (int i = 0; i < 3; i++) {
@@ -162,7 +147,7 @@ static void icon_settings(lv_obj_t *parent, int x, int y)
 }
 
 /* 「小芽」磁贴图标：一根茎 + 两片叶，沿用同一套线/圆角方块拼法，
- * 与照片/设置图标的粗细、留白一致（单色屏不做渐变与抗锯齿）。 */
+ * 与设置图标的粗细、留白一致（单色屏不做渐变与抗锯齿）。 */
 static void icon_sprout(lv_obj_t *parent, int x, int y)
 {
     vline(parent, x + 18, y + 13, 13);
@@ -302,8 +287,7 @@ static void dock(lv_obj_t *parent, int x, const char *text, int which)
     lv_obj_t *btn = transparent_box(parent, x, 226, 120, 70);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(btn, dock_cb, LV_EVENT_CLICKED, (void *)(intptr_t)which);
-    if (which == 0) icon_photo(btn, 42, 4);
-    else if (which == 1) icon_settings(btn, 43, 3);
+    if (which == 1) icon_settings(btn, 43, 3);
     else icon_sprout(btn, 42, 2);
     lv_obj_t *name = label(btn, text, &gb_font_16, 0, 38, 120, 20);
     lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
@@ -416,9 +400,10 @@ static void create_dashboard(lv_obj_t *parent)
     s_quoteSource = label(s_root, "孔子 · 论语·学而", &gb_font_16, 20, 196, 356, 18);
     lv_obj_set_style_text_align(s_quoteSource, LV_TEXT_ALIGN_RIGHT, 0);
 
-    dock(s_root, 20, "照片", 0);
-    dock(s_root, 140, "小芽", 2);
-    dock(s_root, 260, "设置", 1);
+    // 相册模块已从固件移除（孩子不该在桌面上翻照片），只保留「小芽」和「设置」两块磁贴，
+    // 两块居中排布：60 / 220，左右各留 60。
+    dock(s_root, 60, "小芽", 2);
+    dock(s_root, 220, "设置", 1);
 }
 
 static void overlay_hide(void)
@@ -487,8 +472,11 @@ static void show_reminder(int index, bool snoozed)
         gb_model_lock();
         bool online = g_model.snapshot.bridgeOnline;
         gb_model_unlock();
-        if (online) gb_net_request_voice(reminder.text);
-        else gb_voice_beep();
+        /* 小芽语音链路在线时，提醒语音交给电脑端合成、经 notify 从同一条 WS 播下来：
+         * 不再自己 POST /voice 抢 Music 会话，常驻麦克风也就不用让位 1~2 秒。
+         * 链路没起来（电脑端没开 / 没配对）才走老的 HTTP 路径。 */
+        if (online && !gb_voice_remote_speak(reminder.text)) gb_net_request_voice(reminder.text);
+        else if (!online) gb_voice_beep();
     }
 }
 

@@ -26,6 +26,26 @@ static int s_count = 0;
 static SemaphoreHandle_t s_lock = nullptr;
 static TaskHandle_t s_task = nullptr;
 static volatile bool s_stop = false;
+/* 语音会话让位钩子（由 xiaozhi 的常驻服务注册，见 gb_voice_set_audio_yield） */
+static bool (*s_yield)(bool yield) = nullptr;
+/* 提醒语音走电脑端合成（P1）：链路在线时由 xiaozhi 注册 */
+static bool (*s_remoteSpeak)(const char *text) = nullptr;
+
+void gb_voice_set_audio_yield(bool (*fn)(bool yield))
+{
+    s_yield = fn;
+}
+
+void gb_voice_set_remote_speak(bool (*fn)(const char *text))
+{
+    s_remoteSpeak = fn;
+}
+
+bool gb_voice_remote_speak(const char *text)
+{
+    if (!s_remoteSpeak || !text || !text[0]) return false;
+    return s_remoteSpeak(text);
+}
 
 static void job_free(voice_job_t *job)
 {
@@ -91,9 +111,21 @@ static void play_pcm(const int16_t *pcm, size_t bytes)
     int volume = bsp_audio_volume_get();
     if (volume <= 0) return;
 
+    bool borrowed = false;
     if (bsp_audio_playback_open() != ESP_OK) {
-        ESP_LOGW(TAG, "playback_open failed");
-        return;
+        /* 小芽语音常驻占着 XIAOZHI 会话：请它让出 I2S，播完立刻还回去。
+         * P1 把提醒改成电脑端 notify 下发后，这条只剩离线兜底。 */
+        if (!s_yield || !s_yield(true)) {
+            ESP_LOGW(TAG, "playback_open failed (audio busy, no yield): %u bytes skipped",
+                     (unsigned)bytes);
+            return;
+        }
+        borrowed = true;
+        if (bsp_audio_playback_open() != ESP_OK) {
+            ESP_LOGW(TAG, "playback_open failed after yield");
+            s_yield(false);
+            return;
+        }
     }
     bsp_audio_playback_mute(false);
     const uint8_t *ptr = (const uint8_t *)pcm;
@@ -109,7 +141,9 @@ static void play_pcm(const int16_t *pcm, size_t bytes)
     bsp_audio_playback_drain();
     bsp_audio_playback_mute(true);
     bsp_audio_playback_close();
+    /* 先让 Music 侧彻底放下麦克风/I2S，再把会话还回去，否则 xz 重新 open 时会撞上 */
     vTaskDelay(pdMS_TO_TICKS(80));
+    if (borrowed) s_yield(false);
 }
 
 static void beep_now(void)

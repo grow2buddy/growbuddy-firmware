@@ -39,6 +39,25 @@ static void i2c_bus_scan(void)
     ESP_LOGI(TAG, "i2c scan done, %d device(s)", found);
 }
 
+void gb_terminal_set_audio_yield(bool (*fn)(bool yield))
+{
+    gb_voice_set_audio_yield(fn);
+}
+
+void gb_terminal_set_remote_speak(bool (*fn)(const char *text))
+{
+    gb_voice_set_remote_speak(fn);
+}
+
+bool gb_terminal_now(struct tm *out)
+{
+    if (!out) return false;
+    gb_model_lock();
+    const bool ok = gb_model_now(out);
+    gb_model_unlock();
+    return ok;
+}
+
 void gb_terminal_start(void)
 {
     gb_model_init();

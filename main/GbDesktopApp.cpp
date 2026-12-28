@@ -9,7 +9,6 @@
 namespace gb {
 static const char *TAG = "GbDesktop";
 DesktopApp *DesktopApp::s_instance = nullptr;
-int DesktopApp::s_photosId = -1;
 int DesktopApp::s_settingsId = -1;
 int DesktopApp::s_xiaoyaId = -1;
 
@@ -26,7 +25,7 @@ DesktopApp::DesktopApp()
 esp_brookesia::systems::phone::App::Config DesktopApp::makeConfig()
 {
     // 不要状态栏、不要导航栏；同时关掉导航手势——否则在屏幕上往上滑一下就会跳回
-    // Brookesia 的图标桌面（Photos / Settings），信息板看起来像“自己退出了”。
+    // Brookesia 的图标桌面（保留的 Settings / XzApp），信息板看起来像“自己退出了”。
     auto cfg = Config::SIMPLE_CONSTRUCTOR(nullptr, false, false);
     cfg.flags.enable_navigation_gesture = 0;
     return cfg;
@@ -37,9 +36,8 @@ DesktopApp::~DesktopApp()
     s_instance = nullptr;
 }
 
-void DesktopApp::setTargetAppIds(int photos, int settings, int xiaoya)
+void DesktopApp::setTargetAppIds(int settings, int xiaoya)
 {
-    s_photosId = photos;
     s_settingsId = settings;
     s_xiaoyaId = xiaoya;
 }
@@ -64,7 +62,8 @@ bool DesktopApp::run()
 
 void DesktopApp::launchFromUi(int which)
 {
-    int id = which == 0 ? s_photosId : (which == 1 ? s_settingsId : s_xiaoyaId);
+    /* 0 原本是相册，模块已移除；只剩 1=设置、2=小芽 */
+    int id = which == 1 ? s_settingsId : s_xiaoyaId;
     if (id < 0 || !s_instance) return;
     esp_brookesia::systems::base::Context::AppEventData event = {
         .id = id,

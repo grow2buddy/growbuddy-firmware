@@ -9,13 +9,14 @@
 #include "bsp/esp-bsp.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "esp_brookesia.hpp"
 #include "GbDesktopApp.hpp"
-#include "Photos.hpp"
 #include "Settings.hpp"
 #include "xz_app.hpp"
+#include "xz_app_bridge.h"
 #include "xz_ui.h"
 #include "gb_xz_audio.h"
 #include "gb_terminal.h"
@@ -85,7 +86,8 @@ static void fb_dump_task(void *)
     vTaskDelay(pdMS_TO_TICKS(1500));
     fb_dump_once("FBD");
 #endif
-    vTaskDelete(nullptr);
+    /* 栈在 PSRAM（WithCaps），必须配对释放，否则那块栈漏掉 */
+    vTaskDeleteWithCaps(nullptr);
 }
 
 static void provisioning_task(void *)
@@ -161,19 +163,6 @@ extern "C" void app_main(void)
         return;
     }
 
-    auto photos = Photos::requestInstance();
-    if (photos == nullptr) {
-        ESP_LOGE(TAG, "create Photos failed");
-        delete phone;
-        return;
-    }
-    const int photosId = phone->installApp(photos);
-    if (photosId < 0) {
-        ESP_LOGE(TAG, "install Photos failed");
-        delete phone;
-        return;
-    }
-
     auto settings = Settings::requestInstance();
     if (settings == nullptr) {
         ESP_LOGE(TAG, "create Settings failed");
@@ -187,7 +176,7 @@ extern "C" void app_main(void)
         return;
     }
 
-    // 小芽语音 App：启动器第三块磁贴，源码合并进同一镜像（路线 A 共存）。
+    // 小芽语音 App：启动器第一块磁贴（相册模块已移除），源码合并进同一镜像（路线 A 共存）。
     auto xiaoya = xz::XzApp::requestInstance();
     if (xiaoya == nullptr) {
         ESP_LOGE(TAG, "create XzApp failed");
@@ -200,7 +189,7 @@ extern "C" void app_main(void)
         delete phone;
         return;
     }
-    gb::DesktopApp::setTargetAppIds(photosId, settingsId, xiaoyaId);
+    gb::DesktopApp::setTargetAppIds(settingsId, xiaoyaId);
 
     const systems::base::Context::AppEventData event = {
         .id = desktopId,
@@ -211,11 +200,21 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "start desktop failed");
     }
 
-    ESP_LOGI(TAG, "GrowBuddy ready: desktop=%d photos=%d settings=%d xiaoya=%d dev=%s fw=%s",
-             desktopId, photosId, settingsId, xiaoyaId, gb_terminal_device_code(), GB_TERMINAL_FW);
+    ESP_LOGI(TAG, "GrowBuddy ready: desktop=%d settings=%d xiaoya=%d dev=%s fw=%s",
+             desktopId, settingsId, xiaoyaId, gb_terminal_device_code(), GB_TERMINAL_FW);
+
+    // 语音服务常驻：桌面阶段就在听唤醒，喊中之后才拉起小芽界面。
+    // 必须放在所有 installApp 之后：AFE 起来后内部堆只剩几十 KB，
+    // 抢在装 App 之前会把它挤出内存（BS:Core App install failed -> 整个桌面被删）。
+    // 内部还会再延一秒，等首帧刷完。
+    if (xz_app_bridge_start() != ESP_OK) ESP_LOGW(TAG, "voice service not started");
 
     // One-shot framebuffer dump after the GUI lock is released, for bench verification.
-    xTaskCreate(fb_dump_task, "fb_dump", 12288, nullptr, 2, nullptr);
+    // 12KB 栈放 PSRAM：内部堆在 AFE 常驻后只剩十几 KB，别为调试任务占着。
+    if (xTaskCreateWithCaps(fb_dump_task, "fb_dump", 12288, nullptr, 2, nullptr, MALLOC_CAP_SPIRAM) !=
+        pdPASS) {
+        ESP_LOGW(TAG, "no PSRAM for fb_dump, skip dump");
+    }
 
 #if CONFIG_XIAOZHI_LOOPBACK_SELFTEST
     // 台架自测：不需要点屏幕，开机 6 秒后采 2 秒并本地回放，串口出 BOOT_SELFTEST 行

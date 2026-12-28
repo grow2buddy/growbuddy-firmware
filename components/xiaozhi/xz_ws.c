@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/netdb.h"
@@ -32,6 +33,7 @@ static volatile bool s_connected = false;
 static int s_sock = -1;
 static SemaphoreHandle_t s_sendLock = nullptr;
 static TaskHandle_t s_task = nullptr;
+static bool s_taskInPsram = false;
 
 static char s_host[64] = {};
 static uint16_t s_port = 0;
@@ -489,7 +491,11 @@ static void ws_task(void *arg)
         if (s_running) vTaskDelay(pdMS_TO_TICKS(WS_RETRY_MS));
     }
     s_task = nullptr;
-    vTaskDelete(nullptr);
+    if (s_taskInPsram) {
+        vTaskDeleteWithCaps(nullptr);
+    } else {
+        vTaskDelete(nullptr);
+    }
 }
 
 esp_err_t xz_ws_open(const char *host, uint16_t port, const char *path, const xz_ws_handlers_t *handlers)
@@ -504,8 +510,15 @@ esp_err_t xz_ws_open(const char *host, uint16_t port, const char *path, const xz
     if (!s_sendLock) return ESP_ERR_NO_MEM;
     s_running = true;
     s_failCount = 0;
-    if (xTaskCreate(ws_task, "xz_ws", 6144, nullptr, 5, &s_task) != pdPASS) {
+    /* AFE 常驻后内部堆最大连续块只剩 7~8KB，6KB 栈在这里会失败（报 voice link start failed）。
+     * 优先放 PSRAM；真拿不到再退回内部 RAM。 */
+    if (xTaskCreateWithCaps(ws_task, "xz_ws", 6144, nullptr, 5, &s_task, MALLOC_CAP_SPIRAM) == pdPASS) {
+        s_taskInPsram = true;
+    } else if (xTaskCreate(ws_task, "xz_ws", 6144, nullptr, 5, &s_task) == pdPASS) {
+        s_taskInPsram = false;
+    } else {
         s_running = false;
+        ESP_LOGE(TAG, "no stack for ws task (internal+psram)");
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;

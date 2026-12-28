@@ -47,9 +47,31 @@ void xz_ptt_release(void);
 /* 立即打断采集与播放。 */
 void xz_ptt_abort(void);
 
+/* 让出 / 收回音频会话：提醒播报（gb_voice，Music 拥有者）要开喇叭时用。
+ * 让出期间唤醒暂停、下行音频丢弃；返回 false 表示 2 秒内没生效。 */
+bool xz_ptt_yield(bool on);
+
+/* 电脑端发了 tts stop：告诉播放端「之后缓冲放空就真的结束了」。
+ * 短回答不再白等 800ms，长回答末帧也不会被切；播完会自动排一个连续对话窗口。 */
+void xz_ptt_tts_done(void);
+
+/* 连续对话开关：有链路才开（离线时点击说话只做本地回放，不开麦干等）。 */
+void xz_ptt_set_continuous(bool on);
+
+/* 夜间关麦（P0-5）：suspend=true 关掉音频会话并 xz_afe_stop() 真释放模型，
+ * 唤醒彻底停、内存还给系统；false 重新开麦。
+ * 异步：只发请求，重活（AFE 重载 300~600ms）由 PTT 任务做，界面线程不会卡住。
+ * 暂停期间按住说话也先恢复再开录，家长夜里进页面照样能用。 */
+void xz_ptt_suspend(bool on);
+bool xz_ptt_suspended(void);
+
+/* 电脑端主动播报（P1 提醒）：提醒压过对话——正在听就掐掉这一句，
+ * 正在播回应就丢掉剩余下行，然后接手播放缓冲。播完不开连续对话窗口。 */
+void xz_ptt_notify_start(void);
+void xz_ptt_notify_end(void);
+
 /* 把一段 16k 单声道 PCM 交出去播放（内部拷贝，调用后即可释放入参）。 */
-esp_err_t xz_ptt_play(const int16_t *pcm, size_t samples);
-/* 流式追加播放：电脑端 200ms 一帧陆续下发时用，内部按「最后一次追加后 0.8 秒无新数据」收尾。
+esp_err_t xz_ptt_play(const int16_t *pcm, size_t samples);/* 流式追加播放：电脑端 200ms 一帧陆续下发时用，内部按「最后一次追加后 0.8 秒无新数据」收尾。
  * 第一次追加（不在播放态）会自动从缓冲头开始。 */
 esp_err_t xz_ptt_play_append(const int16_t *pcm, size_t samples);
 /* 等待播放结束（最多 timeout_ms），供台架自测串行化用。 */

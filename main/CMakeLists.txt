@@ -6,7 +6,6 @@ idf_component_register(
     PRIV_REQUIRES
         esp32_s3_touch_rlcd_4_2b
         brookesia_core
-        Photos
         Settings
         xiaozhi
         network_service

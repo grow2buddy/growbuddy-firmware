@@ -62,6 +62,16 @@ static void handle_server_text(const char *text, size_t len)
         } else if (s_handlers.on_tts_end) {
             s_handlers.on_tts_end();
         }
+    } else if (!strcmp(type, "notify")) {
+        /* 电脑端主动播报：提醒到点由电脑端合成，音频跟在后面的二进制帧里 */
+        const char *state = strOf(cJSON_GetObjectItemCaseSensitive(root, "state"));
+        if (!strcmp(state, "start")) {
+            const char *value = strOf(cJSON_GetObjectItemCaseSensitive(root, "text"));
+            ESP_LOGI(TAG, "notify: %s", value);
+            if (s_handlers.on_notify_start) s_handlers.on_notify_start(value);
+        } else if (s_handlers.on_notify_end) {
+            s_handlers.on_notify_end();
+        }
     } else if (!strcmp(type, "error")) {
         const char *code = strOf(cJSON_GetObjectItemCaseSensitive(root, "code"));
         const char *message = strOf(cJSON_GetObjectItemCaseSensitive(root, "message"));
@@ -163,6 +173,22 @@ int xz_proto_send_pcm(const int16_t *pcm, size_t samples)
         if ((frames & 7) == 0) vTaskDelay(1);
     }
     return frames;
+}
+
+int xz_proto_send_speak(const char *text)
+{
+    if (!xz_proto_connected() || !text || !text[0]) return -1;
+    /* 文本进 JSON 要转义：提醒原文里有引号会把报文打散 */
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return -1;
+    cJSON_AddStringToObject(root, "type", "speak");
+    cJSON_AddStringToObject(root, "text", text);
+    char *payload = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!payload) return -1;
+    const int rc = xz_ws_send_text(payload);
+    cJSON_free(payload);
+    return rc;
 }
 
 /* 需要 tick 级心跳时由 xz_app 的周期任务调用（可选，不调用也能跑）。 */

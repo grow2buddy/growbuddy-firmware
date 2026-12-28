@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -327,7 +328,12 @@ bool photo_service_start(void)
     if (jobs) return true;
     result_lock = xSemaphoreCreateMutex();
     jobs = xQueueCreate(1, sizeof(photo_job_t));
-    if (result_lock && jobs && xTaskCreate(worker, "rlcd_photos", 8192, NULL, 3, NULL) == pdPASS) return true;
+    if (result_lock && jobs) {
+        /* 内部堆被 AFE/LVGL 挤到十几 KB，8KB 栈优先放 PSRAM，拿不到再退回内部 */
+        if (xTaskCreateWithCaps(worker, "rlcd_photos", 8192, NULL, 3, NULL, MALLOC_CAP_SPIRAM) == pdPASS)
+            return true;
+        if (xTaskCreate(worker, "rlcd_photos", 8192, NULL, 3, NULL) == pdPASS) return true;
+    }
     if (jobs) vQueueDelete(jobs);
     if (result_lock) vSemaphoreDelete(result_lock);
     jobs = NULL; result_lock = NULL;

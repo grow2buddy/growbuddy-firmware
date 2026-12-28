@@ -6,7 +6,7 @@ namespace gb {
 class DesktopApp : public esp_brookesia::systems::phone::App {
 public:
     static DesktopApp *requestInstance();
-    static void setTargetAppIds(int photos, int settings, int xiaoya);
+    static void setTargetAppIds(int settings, int xiaoya);
 
 protected:
     DesktopApp();
@@ -21,7 +21,6 @@ protected:
 private:
     static Config makeConfig();
     static DesktopApp *s_instance;
-    static int s_photosId;
     static int s_settingsId;
     static int s_xiaoyaId;
     static void launchFromUi(int which);

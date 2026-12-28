@@ -7,6 +7,7 @@
 #include "esp_system.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include <stdio.h>
 #include <string.h>
@@ -72,7 +73,12 @@ static void worker(void *unused)
 bool settings_service_start(void)
 {
     if (worker_task) return true;
-    if (xTaskCreate(worker, "rlcd_settings", 4096, NULL, 2, &worker_task) != pdPASS) return false;
+    /* 内部堆紧张，4KB 栈优先 PSRAM，拿不到再退回内部 */
+    if (xTaskCreateWithCaps(worker, "rlcd_settings", 4096, NULL, 2, &worker_task, MALLOC_CAP_SPIRAM) !=
+            pdPASS &&
+        xTaskCreate(worker, "rlcd_settings", 4096, NULL, 2, &worker_task) != pdPASS) {
+        return false;
+    }
     /* Queue the initial check once; SD I/O stays on the background worker. */
     settings_service_check_sd();
     return true;

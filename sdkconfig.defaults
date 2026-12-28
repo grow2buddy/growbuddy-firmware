@@ -30,7 +30,7 @@ CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=4096
 CONFIG_SPIRAM_MEMTEST=y
-# Keep instructions in PSRAM for display/photo performance, but leave the
+# Keep instructions in PSRAM for display performance, but leave the
 # larger Chinese fonts and speech constants in flash to free AFE working RAM.
 # CONFIG_SPIRAM_XIP_FROM_PSRAM is not set
 CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
@@ -174,7 +174,7 @@ CONFIG_ESP_BROOKESIA_SYSTEMS_ENABLE_PHONE=y
 
 # Xiaozhi voice assistant; keep the existing 24 kHz Music output unchanged.
 CONFIG_AUDIO_ENCODER_OPUS_SUPPORT=y
-# 唤醒词：免费内置的「小鸭小鸭」（wn9_xiaoyaxiaoya_tts2）。
+# 唤醒词：免费内置的「小芽小芽」（wn9_xiaoyaxiaoya_tts2）。
 # 选它的原因：发音几乎就是「小芽小芽」，且带 _tts2 后缀（按"机器正在说话"的场景训练，
 # 播报时喊它更容易唤醒）；模型只有 284KB，比 wn10 的「你好小智」（1602KB）省 1.3MB 分区。
 # 只留这一个词——同时选多个时 afe_config_init 会挑到别的词，唤醒行为就对不上。

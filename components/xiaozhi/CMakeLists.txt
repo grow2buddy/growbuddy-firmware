@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "xz_app.cpp"
+        "xz_app_bridge.cpp"
         "xz_ui.cpp"
         "xz_face.c"
         "xz_ptt.cpp"
